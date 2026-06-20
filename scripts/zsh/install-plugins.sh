@@ -1,7 +1,19 @@
-#!/bin/sh
+#!/usr/bin/env sh
+# Installs/updates the zsh plugins sourced from ~/.zshrc.
+# ZSH_CUSTOM is set in ~/.profile to ~/.zsh.
 
-[ ! -d ${ZSH_CUSTOM:-~/.oh-my-zsh/custom}/plugins/zsh-autosuggestions ] && git clone https://github.com/zsh-users/zsh-autosuggestions ${ZSH_CUSTOM:-~/.oh-my-zsh/custom}/plugins/zsh-autosuggestions
-[ ! -d ${ZSH_CUSTOM:-~/.oh-my-zsh/custom}/plugins/zsh-syntax-highlighting ] && git clone https://github.com/zsh-users/zsh-syntax-highlighting.git ${ZSH_CUSTOM:-~/.oh-my-zsh/custom}/plugins/zsh-syntax-highlighting
-[ ! -d ${ZSH_CUSTOM:-~/.oh-my-zsh/custom}/plugins/fast-syntax-highlighting ] && git clone https://github.com/zdharma-continuum/fast-syntax-highlighting.git ${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/fast-syntax-highlighting
-[ ! -d ${ZSH_CUSTOM:-~/.oh-my-zsh/custom}/plugins/zsh-autocomplete ] && git clone --depth 1 -- https://github.com/marlonrichert/zsh-autocomplete.git ${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/zsh-autocomplete
+PLUGIN_DIR="${ZSH_CUSTOM:-$HOME/.zsh}/plugins"
+mkdir -p "$PLUGIN_DIR"
 
+clone_or_pull() {
+  url="$1"; dest="$2"
+  if [ -d "$dest/.git" ]; then
+    git -C "$dest" pull --ff-only --quiet
+  else
+    git clone --depth 1 "$url" "$dest"
+  fi
+}
+
+clone_or_pull https://github.com/zsh-users/zsh-autosuggestions             "$PLUGIN_DIR/zsh-autosuggestions"
+clone_or_pull https://github.com/zdharma-continuum/fast-syntax-highlighting "$PLUGIN_DIR/fast-syntax-highlighting"
+clone_or_pull https://github.com/marlonrichert/zsh-autocomplete             "$PLUGIN_DIR/zsh-autocomplete"

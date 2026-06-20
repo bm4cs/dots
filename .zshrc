@@ -30,10 +30,6 @@ ZSH_PLUGINS="${ZSH_CUSTOM:-$HOME/.zsh}/plugins"
 zle -N menu-search 2>/dev/null
 zle -N recent-paths 2>/dev/null
 
-# zsh-autocomplete must load BEFORE any compinit call; it manages completion itself
-[[ -r "$ZSH_PLUGINS/zsh-autocomplete/zsh-autocomplete.plugin.zsh" ]] \
-  && source "$ZSH_PLUGINS/zsh-autocomplete/zsh-autocomplete.plugin.zsh"
-
 [[ -r "$ZSH_PLUGINS/zsh-autosuggestions/zsh-autosuggestions.zsh" ]] \
   && source "$ZSH_PLUGINS/zsh-autosuggestions/zsh-autosuggestions.zsh"
 
