@@ -46,5 +46,5 @@ if command -q nnn
     alias N "sudo -E nnn -dH"
 end
 
-# The next line updates PATH for the Google Cloud SDK.
-if [ -f '/home/bms/Downloads/google-cloud-cli/google-cloud-sdk/path.fish.inc' ]; . '/home/bms/Downloads/google-cloud-cli/google-cloud-sdk/path.fish.inc'; end
+eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv fish)"
+
