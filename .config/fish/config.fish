@@ -13,6 +13,7 @@ set -gx BROWSER firefox
 set -gx GOPATH $HOME/go
 set -gx GOBIN $GOPATH/bin
 set -gx NODE_OPTIONS --max-old-space-size=4096
+set -gx HF_HOME $HOME/.cache/huggingface
 
 # --- path --------------------------------------------------------------
 # fish_add_path silently skips entries that don't exist, so it's safe to
@@ -23,10 +24,11 @@ fish_add_path -g $HOME/.local/bin
 fish_add_path -g $HOME/.cargo/bin
 fish_add_path -g $HOME/.yarn/bin
 fish_add_path -g $HOME/.pulumi/bin
-fish_add_path -g $HOME/.local/share/nvm/v24.18.0/bin
+fish_add_path -g $HOME/.local/share/nvm/v24.19.0/bin
 fish_add_path -g $GOBIN
 fish_add_path -g /usr/local/go/bin
 fish_add_path -g /snap/bin
+fish_add_path -g /opt/homebrew/opt/libpq/bin
 
 # --- aliases -----------------------------------------------------------
 
@@ -41,10 +43,25 @@ alias v nvim
 alias g git
 alias ka killall
 alias dots "git --git-dir=$HOME/.dots --work-tree=$HOME"
+alias local-ai "source $HOME/.venvs/local-ai/bin/activate.fish"
 
 if command -q nnn
     alias N "sudo -E nnn -dH"
 end
 
-eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv fish)"
+# Beyond Compare (bcomp, bcompare). Appended so its bundled pdftotext
+# doesn't shadow any other copy.
+fish_add_path --path --append "/Applications/Beyond Compare.app/Contents/MacOS"
+
+# Linuxbrew, only where it's installed
+if test -x /home/linuxbrew/.linuxbrew/bin/brew
+    eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv fish)"
+end
+
+# The next line updates PATH for the Google Cloud SDK.
+if [ -f '/home/bms/Downloads/google-cloud-cli/google-cloud-sdk/path.fish.inc' ]; . '/home/bms/Downloads/google-cloud-cli/google-cloud-sdk/path.fish.inc'; end
+
+# Added by LM Studio CLI (lms)
+set -gx PATH $PATH /Users/bms/.lmstudio/bin
+# End of LM Studio CLI section
 

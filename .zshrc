@@ -40,3 +40,10 @@ zle -N recent-paths 2>/dev/null
 # prompt + cd
 eval "$(starship init zsh)"
 eval "$(zoxide init zsh)"
+
+. "$HOME/.local/bin/env"
+
+# Added by LM Studio CLI (lms)
+export PATH="$PATH:/Users/bms/.lmstudio/bin"
+# End of LM Studio CLI section
+

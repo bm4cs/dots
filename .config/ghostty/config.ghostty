@@ -1,7 +1,9 @@
-font-family = "CaskaydiaCove Nerd Font"
+#font-family = "CaskaydiaCove Nerd Font"
 #font-family = "JetBrainsMono Nerd Font"
 #font-family = "Dank Mono Nerd Font"
 #font-family = "FiraMono Nerd Font Mono"
-font-size = 9
-theme = Molokai
-
+font-family = "SF Mono Regular"
+font-size = 12
+#theme = Molokai
+theme = Nightfall
+macos-option-as-alt = true
