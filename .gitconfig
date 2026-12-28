@@ -83,3 +83,12 @@
 [pull]
 	rebase = false
 
+[diff]
+	tool = bc4
+
+[merge]
+	tool = bc4
+
+[difftool]
+	prompt = false
+
