@@ -70,12 +70,12 @@
 	commitstoday = !git log --author=\"`git config user.name`\" --since=\"6am\"
 	rank = shortlog -sn --no-merges
 
-	wt-list = worktree list
-	wt-prune = worktree prune
-	wt-add = "!f() { \
+	wtls = worktree list
+	wtprune = worktree prune
+	wtadd = "!f() { \
 	            git worktree add \"../$1\" \"$1\"; \
 	        }; f"
-	wt-rm = "!f() { \
+	wtrm = "!f() { \
 	            git worktree remove \"../$1\"; \
 	        }; f"
 
