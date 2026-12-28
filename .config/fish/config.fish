@@ -29,6 +29,7 @@ fish_add_path -g $GOBIN
 fish_add_path -g /usr/local/go/bin
 fish_add_path -g /snap/bin
 fish_add_path -g /opt/homebrew/opt/libpq/bin
+fish_add_path --path --append "/Applications/Beyond Compare.app/Contents/MacOS"
 
 # --- aliases -----------------------------------------------------------
 
@@ -49,10 +50,6 @@ if command -q nnn
     alias N "sudo -E nnn -dH"
 end
 
-# Beyond Compare (bcomp, bcompare). Appended so its bundled pdftotext
-# doesn't shadow any other copy.
-fish_add_path --path --append "/Applications/Beyond Compare.app/Contents/MacOS"
-
 # Linuxbrew, only where it's installed
 if test -x /home/linuxbrew/.linuxbrew/bin/brew
     eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv fish)"
@@ -63,5 +60,9 @@ if [ -f '/home/bms/Downloads/google-cloud-cli/google-cloud-sdk/path.fish.inc' ];
 
 # Added by LM Studio CLI (lms)
 set -gx PATH $PATH /Users/bms/.lmstudio/bin
-# End of LM Studio CLI section
+
+# system summary for each new interactive shell (kept last so PATH is set up)
+if status is-interactive; and command -q fastfetch
+    fastfetch
+end
 
