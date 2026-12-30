@@ -1,237 +1,442 @@
-function nvm --description "Node version manager"
-    for silent in --silent -s
-        if set --local index (contains --index -- $silent $argv)
-            set --erase argv[$index] && break
-        end
-        set --erase silent
-    end
+set --query XDG_DATA_HOME || set --local XDG_DATA_HOME ~/.local/share
+set --query nvm_data || set --global nvm_data $XDG_DATA_HOME/nvm
+
+function nvm --description 'A Node version manager for Fish'
+    argparse --ignore-unknown s/silent -- $argv || return
 
     set --local cmd $argv[1]
     set --local ver $argv[2]
 
-    if set --query silent && ! set --query cmd[1]
-        echo "nvm: Version number not specified (see nvm -h for usage)" >&2
-        return 1
+    if ! set --query argv[1]
+        nvm --help >&2
+        return 2
     end
 
-    if ! set --query ver[1] && contains -- "$cmd" install use
-        for file in .nvmrc .node-version
-            set file (_nvm_find_up $PWD $file) && read ver <$file && break
+    if test -z "$ver" && contains -- "$cmd" install use
+        for name in .nvmrc .node-version
+            set --local dir $PWD
+
+            while ! test -e $dir/$name
+                set dir (string replace --regex -- '/[^/]+$' '' $dir) || break
+            end
+
+            if test -e $dir/$name
+                string trim <$dir/$name | read ver && break
+            end
         end
 
-        if ! set --query ver[1]
-            echo "nvm: Invalid version or missing \".nvmrc\" file" >&2
-            return 1
+        if test -z "$ver"
+            echo 'nvm: no version and no .nvmrc or .node-version file' >&2
+            return 2
         end
     end
 
-    set --local their_version $ver
+    set --local given_version $ver
+
+    if test "$ver" = default && test -n "$nvm_default_version"
+        set ver $nvm_default_version
+    end
 
     switch "$cmd"
         case -v --version
-            echo "nvm, version 2.2.18"
-        case "" -h --help
-            echo "Usage: nvm install <version>    Download and activate the specified Node version"
-            echo "       nvm install              Install the version specified in the nearest .nvmrc file"
-            echo "       nvm use <version>        Activate the specified Node version in the current shell"
-            echo "       nvm use                  Activate the version specified in the nearest .nvmrc file"
-            echo "       nvm list                 List installed Node versions"
-            echo "       nvm list-remote          List available Node versions to install"
-            echo "       nvm list-remote <regex>  List Node versions matching a given regex pattern"
-            echo "       nvm current              Print the currently-active Node version"
-            echo "       nvm uninstall <version>  Uninstall the specified Node version"
-            echo "Options:"
-            echo "       -s, --silent             Suppress standard output"
-            echo "       -v, --version            Print the version of nvm"
-            echo "       -h, --help               Print this help message"
-            echo "Variables:"
-            echo "       nvm_arch                 Override architecture, e.g. x64-musl"
-            echo "       nvm_mirror               Use a mirror for downloading Node binaries"
-            echo "       nvm_default_version      Set the default version for new shells"
-            echo "       nvm_default_packages     Install a list of packages every time a Node version is installed"
-            echo "       nvm_data                 Set a custom directory for storing nvm data"
-            echo "Examples:"
-            echo "       nvm install latest       Install the latest version of Node"
-            echo "       nvm use 14.15.1          Use Node version 14.15.1"
-            echo "       nvm use system           Activate the system's Node version"
-
+            echo 'nvm, version 3.1.0'
+        case -h --help
+            echo 'Usage: nvm install <version>    Download and switch to the specified Node version'
+            echo '       nvm install              Download and switch to the version in the nearest .nvmrc file'
+            echo '       nvm use <version>        Switch the current shell to the specified Node version'
+            echo '       nvm use                  Switch the current shell to the version in the nearest .nvmrc file'
+            echo '       nvm deactivate           Remove the Node version in use from PATH'
+            echo '       nvm list                 List installed Node versions'
+            echo '       nvm list <regex>         List installed Node versions matching a regular expression'
+            echo '       nvm list-remote          List available Node versions to install'
+            echo '       nvm list-remote <regex>  List available Node versions matching a regular expression'
+            echo '       nvm current              Print the Node version in use'
+            echo '       nvm uninstall <version>  Uninstall the specified Node version'
+            echo 'Options:'
+            echo '       -s, --silent             Suppress non-error messages'
+            echo '       -v, --version            Display version'
+            echo '       -h, --help               Display help'
+            echo 'Variables:'
+            echo '       nvm_arch                 Override architecture, e.g. x64-musl'
+            echo '       nvm_mirror               Use a mirror for downloading Node'
+            echo '       nvm_default_version      Set the default version for new shells'
+            echo '       nvm_default_packages     Install npm packages globally each time nvm install downloads a version'
+            echo '       nvm_data                 Set the directory where nvm keeps Node versions'
+            echo '       nvm_alpha                Include alpha versions in latest and version numbers'
+            echo 'Examples:'
+            echo '       nvm install latest       Install the newest version of Node'
+            echo '       nvm install alpha        Install the newest alpha version of Node'
+            echo '       nvm use 14.15.1          Switch to Node version 14.15.1'
+            echo '       nvm use system           Switch to your system Node'
         case install
-            _nvm_index_update
+            _nvm_index_update || return
 
-            string match --entire --regex -- (_nvm_version_match $ver) <$nvm_data/.index | read ver alias
+            _nvm_index |
+                string match --entire --regex -- (_nvm_version_regex $ver) |
+                read --local ver alias
 
-            if ! set --query ver[1]
-                echo "nvm: Invalid version number or alias: \"$their_version\"" >&2
+            if test -z "$ver"
+                echo "nvm: version not found: '$given_version'" >&2
                 return 1
             end
 
-            if test ! -e $nvm_data/$ver
-                set --local os (command uname -s | string lower)
-                set --local ext tar.gz
-                set --local arch (command uname -m)
-                set --local tarcmd tar
+            if test -e $nvm_data/$ver
+                nvm use $_flag_silent $ver
+                return
+            end
 
-                switch $os
-                    case aix
-                        set arch ppc64
-                    case sunos
-                    case linux
-                    case darwin
-                    case {msys_nt,mingw\*_nt}\*
-                        set os win
-                        set ext zip
-                        set tarcmd bsdtar
-                    case \*
-                        echo "nvm: Unsupported operating system: \"$os\"" >&2
-                        return 1
-                end
+            set --local os (command uname -s | string lower)
+            set --local ext tar.gz
+            set --local arch (command uname -m)
+            set --local tar_cmd tar
+            set --local temp $nvm_data/.temp.$fish_pid
+            set --local target $temp/$ver
 
-                switch $arch
-                    case i\*86
-                        set arch x86
-                    case x86_64
-                        set arch x64
-                    case arm64
-                        string match --regex --quiet "v(?<major>\d+)" $ver
-                        if test "$os" = darwin -a $major -lt 16
-                            set arch x64
-                        end
-                    case armv6 armv6l
-                        set arch armv6l
-                    case armv7 armv7l
-                        set arch armv7l
-                    case armv8 armv8l aarch64
-                        set arch arm64
-                end
-
-                set --query nvm_arch && set arch $nvm_arch
-
-                set --local dir "node-$ver-$os-$arch"
-                set --local url $nvm_mirror/$ver/$dir.$ext
-
-                command mkdir -p $nvm_data/$ver
-
-                if ! set --query silent
-                    echo -e "Installing Node \x1b[1m$ver\x1b[22m $alias"
-                    echo -e "Fetching \x1b[4m$url\x1b[24m\x1b[7m"
-                end
-
-                if ! command curl -q $silent --progress-bar --location $url |
-                        command $tarcmd --extract --gzip --directory $nvm_data/$ver 2>/dev/null
-                    command rm -rf $nvm_data/$ver
-                    echo -e "\033[F\33[2K\x1b[0mnvm: Invalid mirror or host unavailable: \"$url\"" >&2
+            switch $os
+                case aix
+                    set arch ppc64
+                case sunos linux darwin
+                case 'msys_nt*' 'mingw*_nt*'
+                    set os win
+                    set ext zip
+                    set tar_cmd bsdtar
+                    set target $temp/$ver/bin
+                case '*'
+                    echo "nvm: unsupported operating system: '$os'" >&2
                     return 1
-                end
-
-                set --query silent || echo -en "\033[F\33[2K\x1b[0m"
-
-                if test "$os" = win
-                    command mv $nvm_data/$ver/$dir $nvm_data/$ver/bin
-                else
-                    command mv $nvm_data/$ver/$dir/* $nvm_data/$ver
-                    command rm -rf $nvm_data/$ver/$dir
-                end
             end
 
-            if test $ver != "$nvm_current_version"
-                set --query nvm_current_version && _nvm_version_deactivate $nvm_current_version
-                _nvm_version_activate $ver
+            switch $arch
+                case 'i*86'
+                    set arch x86
+                case x86_64
+                    set arch x64
+                case arm64
+                    set --local major (string replace --regex -- '^v(\d+).*' '$1' $ver)
 
-                set --query nvm_default_packages[1] && npm install --global $silent $nvm_default_packages
+                    if test $os = darwin && test $major -lt 16
+                        set arch x64
+                    end
+                case armv6 armv6l
+                    set arch armv6l
+                case armv7 armv7l
+                    set arch armv7l
+                case armv8 armv8l aarch64
+                    set arch arm64
             end
 
-            set --query silent || printf "Now using Node %s (npm %s) %s\n" (_nvm_node_info)
-        case use
-            test $ver = default && set ver $nvm_default_version
-            _nvm_list | string match --entire --regex -- (_nvm_version_match $ver) | read ver __
+            set --query nvm_arch && set arch $nvm_arch
+            set --query nvm_mirror || set --local nvm_mirror https://nodejs.org/dist
 
-            if ! set --query ver[1]
-                echo "nvm: Can't use Node \"$their_version\", version must be installed first" >&2
+            set --local dir "node-$ver-$os-$arch"
+            set --local url $nvm_mirror/$ver/$dir.$ext
+            set --local archive $temp/$dir.$ext
+            set --local progress silent
+
+            for temp_dir in $nvm_data/.temp.*
+                set --local pid (string replace -- $nvm_data/.temp. '' $temp_dir)
+                command kill -0 $pid 2>/dev/null || command rm -rf $temp_dir
+            end
+
+            command rm -rf $temp
+            command mkdir -p $target
+
+            if ! set --query _flag_silent
+                isatty stderr && set progress progress-bar
+
+                echo "Installing Node $ver $alias"
+                echo "Downloading $url"
+            end >&2
+
+            set --local error (_nvm_download $url $archive --$progress)
+
+            test $progress = progress-bar && echo -n \e\[F\e\[2K >&2
+
+            if set --query error[1]
+                command rm -rf $temp
+                echo "nvm: cannot download Node $ver: '$url' ($error)" >&2
                 return 1
             end
 
-            if test $ver != "$nvm_current_version"
-                set --query nvm_current_version && _nvm_version_deactivate $nvm_current_version
-                test $ver != system && _nvm_version_activate $ver
+            if ! command $tar_cmd \
+                    --extract \
+                    --gzip \
+                    --strip-components=1 \
+                    --directory $target --file $archive 2>/dev/null
+                command rm -rf $temp
+                echo "nvm: cannot extract Node $ver" >&2
+                return 1
             end
 
-            set --query silent || printf "Now using Node %s (npm %s) %s\n" (_nvm_node_info)
+            test -e $nvm_data/$ver || command mv $temp/$ver $nvm_data/$ver
+            command rm -rf $temp
+
+            nvm use $_flag_silent $ver
+
+            if set --query nvm_default_packages[1]
+                command npm install --global $_flag_silent $nvm_default_packages || true
+            end
+        case use
+            _nvm_list |
+                string match --entire --regex -- (_nvm_version_regex $ver) |
+                string split --fields 1 ' ' |
+                read ver
+
+            if test -z "$ver"
+                echo "nvm: not installed: '$given_version'" >&2
+                return 1
+            end
+
+            contains -- $ver (_nvm_current) && return
+
+            if set --query nvm_current_version
+                _nvm_version_deactivate $nvm_current_version
+            end
+
+            test $ver = system || _nvm_version_activate $ver
+
+            set --query _flag_silent && return
+
+            _nvm_node_info |
+                read --line --local node_version npm_version node_path
+
+            if test -n "$npm_version"
+                echo "Now using Node $node_version (npm $npm_version) $node_path"
+            else
+                echo "Now using Node $node_version $node_path"
+            end
+        case deactivate
+            set --query nvm_current_version || return 0
+
+            set ver $nvm_current_version
+            _nvm_version_deactivate $ver
+
+            set --query _flag_silent || printf 'Deactivated Node %s\n' $ver
         case uninstall
             if test -z "$ver"
-                echo "nvm: Not enough arguments for command: \"$cmd\"" >&2
-                return 1
+                echo "nvm: not enough arguments for command: '$cmd'" >&2
+                return 2
             end
 
-            test $ver = default && test ! -z "$nvm_default_version" && set ver $nvm_default_version
+            _nvm_list |
+                string match --invert system |
+                string match --entire --regex -- (_nvm_version_regex $ver) |
+                string split --fields 1 ' ' |
+                read ver
 
-            _nvm_list | string match --entire --regex -- (_nvm_version_match $ver) | read ver __
-
-            if ! set -q ver[1]
-                echo "nvm: Node version not installed or invalid: \"$their_version\"" >&2
+            if test -z "$ver"
+                echo "nvm: not installed: '$given_version'" >&2
                 return 1
             end
-
-            set --query silent || printf "Uninstalling Node %s %s\n" $ver (string replace ~ \~ "$nvm_data/$ver/bin/node")
 
             _nvm_version_deactivate $ver
 
             command rm -rf $nvm_data/$ver
+
+            if ! set --query _flag_silent
+                printf 'Uninstalled Node %s %s\n' $ver (
+                    _nvm_unexpand_tilde "$nvm_data/$ver/bin/node"
+                )
+            end
         case current
             _nvm_current
         case ls list
-            _nvm_list | _nvm_list_format (_nvm_current) $argv[2]
+            _nvm_list | _nvm_list_format "$argv[2]" (_nvm_current)
         case lsr {ls,list}-remote
             _nvm_index_update || return
-            _nvm_list | command awk '
-                FILENAME == "-" && (is_local[$1] = FNR == NR) { next } {
-                    print $0 (is_local[$1] ? " ✓" : "")
-                }
-            ' - $nvm_data/.index | _nvm_list_format (_nvm_current) $argv[2]
-        case \*
-            echo "nvm: Unknown command or option: \"$cmd\" (see nvm -h for usage)" >&2
-            return 1
+
+            set --local index (_nvm_index)
+
+            for line in (_nvm_installed $index)
+                if set --local i (contains --index -- $line $index)
+                    set index[$i] "$line ✓"
+                end
+            end
+
+            string join \n -- $index | _nvm_list_format "$argv[2]" (_nvm_current)
+        case '*'
+            echo "nvm: unknown command or option: '$cmd' (see nvm -h for usage)" >&2
+            return 2
     end
 end
 
-function _nvm_find_up --argument-names path file
-    test -e "$path/$file" && echo $path/$file || begin
-        test ! -z "$path" || return
-        _nvm_find_up (string replace --regex -- '/[^/]*$' "" $path) $file
+function _nvm_index_update --description 'Download the Node index'
+    set --query nvm_mirror || set --local nvm_mirror https://nodejs.org/dist
+
+    set --local url $nvm_mirror/index.tab
+    set --local file $nvm_data/.index.tab
+
+    command mkdir -p $nvm_data
+
+    set --local error (_nvm_download $url $file --compressed --silent 2>/dev/null)
+
+    if set --query error[1]
+        command rm -f $file
+        echo "nvm: cannot download the Node index: '$url' ($error)" >&2
+        return 1
+    end
+
+    for row in (string split \n <$file)[2..]
+        set --local columns (string split \t -- $row)
+
+        if test "$columns[10]" = -
+            echo $columns[1]
+        else
+            echo $columns[1] lts/$columns[10]
+        end
+    end | string lower >$nvm_data/.index
+
+    command rm $file
+end
+
+function _nvm_index --description 'List available Node versions'
+    test -s $nvm_data/.index || return
+
+    set --local index (string split \n <$nvm_data/.index)
+    set --local releases (string match --invert -- '*-alpha*' $index)
+    set --local latest (contains --index -- $releases[1] $index)
+    set --query nvm_alpha && set latest 1
+
+    set index[$latest] "$index[$latest] latest"
+
+    string join \n -- $index
+end
+
+function _nvm_version_regex --description 'Print a regex that matches a version number or name' --argument-names ver
+    if string match --quiet --ignore-case -- alpha $ver
+        echo -alpha
+        return
+    end
+
+    if string match --quiet --regex -- '^v?\d' $ver
+        set --local number (
+            string trim --left --chars v -- $ver |
+                string trim --right --chars . |
+                string escape --style=regex
+        )
+
+        if ! set --query nvm_alpha && ! string match --quiet -- '*alpha*' $ver
+            set number $number'(?!\S*-alpha)'
+        end
+
+        echo '^v'$number'(?:[. ]|$)'
+    else
+        set --local name (
+            string lower -- $ver |
+                string replace -- 'lts/*' lts |
+                string escape --style=regex
+        )
+        echo '\b'$name'(?:/\w+)?(?: |$)'
     end
 end
 
-function _nvm_version_match --argument-names ver
-    string replace --regex -- '^v?(\d+|\d+\.\d+)$' 'v$1.' $ver |
-        string replace --filter --regex -- '^v?(\d+)' 'v$1' |
-        string escape --style=regex || string lower '\b'$ver'(?:/\w+)?$'
+function _nvm_download --description 'Download a file, and print the reason if it fails' --argument-names url file
+    command curl \
+        --disable \
+        --location \
+        --output $file \
+        --write-out '%{http_code}\n%{errormsg}' $argv[3..] $url |
+        read --line --local http_code curl_error
+    set --local curl_status $pipestatus[1]
+
+    switch "$http_code $curl_status"
+        case '4*' '5*'
+            echo "HTTP $http_code"
+        case '* 0'
+        case '*'
+            if test -n "$curl_error"
+                echo $curl_error
+            else
+                echo "curl error $curl_status"
+            end
+    end
 end
 
-function _nvm_list_format --argument-names current regex
-    command awk -v current="$current" -v regex="$regex" '
-        $0 ~ regex {
-            aliases[versions[i++] = $1] = $2 " " $3
-            pad = (n = length($1)) > pad ? n : pad
-        }
-        END {
-            if (!i) exit 1
-            while (i--)
-                printf((current == versions[i] ? " ▶ " : "   ") "%"pad"s %s\n",
-                    versions[i], aliases[versions[i]])
-        }
-    '
+function _nvm_current --description 'Print the Node version in use'
+    set --local node (command --search node) || return 1
+
+    if set --query nvm_current_version &&
+            test "$node" = "$nvm_data/$nvm_current_version/bin/node"
+        echo $nvm_current_version
+    else
+        echo system
+    end
 end
 
-function _nvm_current
-    command --search --quiet node || return
-    set --query nvm_current_version && echo $nvm_current_version || echo system
+function _nvm_version_deactivate --description 'Deactivate a Node version in the current shell' --argument-names ver
+    if test "$nvm_current_version" = "$ver"
+        set --erase nvm_current_version
+    end
+
+    if set --local i (contains --index -- $nvm_data/$ver/bin $PATH)
+        set --erase PATH[$i]
+    end
 end
 
-function _nvm_node_info
-    set --local npm_path (string replace bin/npm-cli.js "" (realpath (command --search npm)))
-    test -f $npm_path/package.json || set --local npm_version_default (command npm --version)
-    command node --eval "
+function _nvm_version_activate --description 'Activate a Node version in the current shell' --argument-names ver
+    set --global --export nvm_current_version $ver
+    set --prepend PATH $nvm_data/$ver/bin
+end
+
+function _nvm_node_info --description 'Print the Node version, npm version and path of the Node in use'
+    set --local npm (command --search npm)
+    set --local npm_package_json (
+        test -n "$npm" &&
+            builtin realpath $npm |
+                string replace --filter -- bin/npm-cli.js package.json
+    )
+    set --local npm_version (
+        test -n "$npm" && test -z "$npm_package_json" && command $npm --version
+    )
+
+    _nvm_unexpand_tilde (command node --eval '
         console.log(process.version)
-        console.log('$npm_version_default' ? '$npm_version_default': require('$npm_path/package.json').version)
+        console.log(process.argv[1] ? require(process.argv[1]).version : process.argv[2])
         console.log(process.execPath)
-    " | string replace -- ~ \~
+    ' "$npm_package_json" "$npm_version")
+end
+
+function _nvm_list --description 'List installed Node versions'
+    _nvm_installed (_nvm_index)
+
+    if command --all node | string match --quiet --invert -- "$nvm_data/*"
+        echo system
+    end
+end
+
+function _nvm_unexpand_tilde --description 'Replace $HOME with ~ in $argv'
+    set --local home (string escape --style=regex -- ~)
+    string replace --regex -- "^$home/" '~/' $argv
+end
+
+function _nvm_list_format --description 'Print versions as a table, marking the one in use' --argument-names regex current
+    read --null --local input
+    set --local lines (
+        string split --no-empty \n -- $input |
+            string match --entire --regex -- "(?n)$regex"
+    )
+    set --query lines[1] || return
+
+    set --local versions (string split --fields 1 ' ' -- $lines)
+    set --local width (string length -- (string pad -- $versions)[1])
+
+    for line in $lines[-1..1]
+        set --local ver (string split --fields 1 ' ' -- $line)
+        set --local tags (string replace -- $ver '' $line)
+        set --local marker '   '
+        test "$ver" = "$current" && set marker ' ▶ '
+        printf '%s%*s%s\n' $marker $width $ver $tags
+    end
+end
+
+function _nvm_installed --description 'Select installed versions from the Node index'
+    set --local paths $nvm_data/v*/
+    set --local regex (
+        string replace --regex -- '.*/(.+)/$' '$1' $paths |
+            string escape --style=regex |
+            string join '|'
+    )
+    if test -n "$regex"
+        string match --entire --regex -- "^(?:$regex)(?: |\$)" $argv
+    end
 end
